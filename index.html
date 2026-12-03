@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChessZone — шахматы бесплатно</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+/* ============================================================
+   ChessZone — стили (тёмная тема в духе Lichess)
+   ============================================================ */
+:root{
+  --bg:#161512; --bg2:#201e1b; --bg3:#2a2723;
+  --text:#bababa; --strong:#eeeeee;
+  --accent:#3692e7; --accent-dark:#2a6fb2;
+  --danger:#e73636; --ok:#63a843;
+  --radius:8px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--accent);text-decoration:none}
+h1,h2,h3{color:var(--strong);font-weight:600;margin-bottom:12px}
+h1{font-size:28px}h2{font-size:20px}h3{font-size:17px}
+
+/* Шапка */
+.topbar{display:flex;align-items:center;gap:20px;padding:10px 20px;background:var(--bg2);border-bottom:1px solid #000;position:sticky;top:0;z-index:50;flex-wrap:wrap}
+.logo{font-size:20px;font-weight:700;color:var(--strong)}
+.mainnav{display:flex;gap:4px;flex-wrap:wrap}
+.mainnav a{padding:8px 12px;border-radius:var(--radius);color:var(--text);font-size:14px}
+.mainnav a:hover,.mainnav a.active{background:var(--bg3);color:var(--strong)}
+.topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* Основное */
+main{flex:1;max-width:1000px;width:100%;margin:0 auto;padding:20px}
+.page{display:none}
+.page.active{display:block}
+.hero{text-align:center;padding:40px 0 20px}
+.hero h1{font-size:38px}
+.hero-sub{font-size:18px;margin-top:8px}
+.card{background:var(--bg2);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+.muted{color:#8a8a8a;font-size:14px;margin-bottom:12px}
+
+/* Кнопки и поля */
+.btn{display:inline-block;background:var(--bg3);color:var(--strong);border:1px solid #444;border-radius:var(--radius);padding:10px 18px;font-size:15px;cursor:pointer}
+.btn:hover{background:#34302b}
+.btn.accent{background:var(--accent);border-color:var(--accent-dark)}
+.btn.accent:hover{background:var(--accent-dark)}
+.btn.danger{background:var(--danger);border-color:#a02222}
+.btn.link{background:none;border:none;color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+input,select,textarea{display:block;width:100%;margin:8px 0;padding:10px 12px;background:var(--bg);border:1px solid #444;border-radius:var(--radius);color:var(--strong);font-size:15px}
+textarea{min-height:80px;resize:vertical}
+.error{color:var(--danger);font-size:13px;min-height:18px}
+
+/* Статистика */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat-box{background:var(--bg3);border-radius:var(--radius);padding:14px;text-align:center}
+.stat-num{font-size:26px;font-weight:700;color:var(--strong);display:block}
+.stat-label{font-size:13px;color:#8a8a8a}
+
+/* Таблицы */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid #333}
+.tbl th{color:#8a8a8a;font-weight:600}
+
+/* Табы */
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tab{background:var(--bg3);color:var(--text);border:none;border-radius:var(--radius);padding:8px 16px;cursor:pointer;font-size:14px}
+.tab.active{background:var(--accent);color:#fff}
+
+/* Доска */
+.board{width:100%;max-width:480px;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:3px solid #3a2f22;border-radius:4px;margin:12px 0;user-select:none}
+.sq{display:flex;align-items:center;justify-content:center;font-size:clamp(20px,5vw,40px);cursor:pointer;position:relative}
+.sq.light{background:#f0d9b5}
+.sq.dark{background:#b58863}
+.sq.sel{box-shadow:inset 0 0 0 3px var(--accent)}
+.sq.last{box-shadow:inset 0 0 0 3px #63a843}
+.sq.check{background:#e7363640}
+.sq .dot{position:absolute;width:25%;height:25%;border-radius:50%;background:#00000055}
+
+/* Модалки */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal.hidden{display:none}
+.modal-box{background:var(--bg2);border-radius:var(--radius);padding:24px;width:100%;max-width:360px;margin:16px}
+
+/* Баннеры */
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:14px;font-size:14px}
+.banner.ok{background:#2c4a1d;color:var(--ok)}
+.banner.ban{background:#4a1d1d;color:var(--danger)}
+.banner.info{background:#1d2c4a;color:var(--accent)}
+
+.footer{text-align:center;padding:20px;font-size:13px;color:#8a8a8a;border-top:1px solid #000}
+@media(max-width:720px){.hero h1{font-size:28px}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="logo">♟ ChessZone</span>
+  <nav class="mainnav">
+    <a href="#/" data-page="home">Главная</a>
+    <a href="#/play" data-page="play">Играть</a>
+    <a href="#/puzzles" data-page="puzzles">Задачи</a>
+    <a href="#/tournaments" data-page="tournaments">Турниры</a>
+    <a href="#/clubs" data-page="clubs">Клубы</a>
+    <a href="#/blog" data-page="blog">Блог</a>
+    <a href="#/analysis" data-page="analysis">Анализ</a>
+    <a href="#/profile" data-page="profile">Профиль</a>
+    <a href="#/mod" data-page="mod" id="modLink" style="display:none">Модерация</a>
+  </nav>
+  <div class="topbar-right" id="topbarRight"></div>
+</header>
+
+<main>
+  <!-- ГЛАВНАЯ -->
+  <section class="page" id="page-home">
+    <div class="hero">
+      <h1>♟ ChessZone</h1>
+      <p class="hero-sub">Шахматы, задачи, клубы и турниры — бесплатно и без рекламы</p>
+    </div>
+    <div class="card">
+      <h2>⏳ Возраст сайта</h2>
+      <div class="stats-grid">
+        <div class="stat-box"><span class="stat-num" id="ageDays">0</span><span class="stat-label">дней</span></div>
+        <div class="stat-box"><span class="stat-num" id="ageHours">00</span><span class="stat-label">часов</span></div>
+        <div class="stat-box"><span class="stat-num" id="ageMinutes">00</span><span class="stat-label">минут</span></div>
+        <div class="stat-box"><span class="stat-num" id="ageSeconds">00</span><span class="stat-label">секунд</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>📊 Статистика</h2>
+      <div class="stats-grid" id="statsGrid"></div>
+    </div>
+    <div class="card">
+      <h2>🏆 Топ по рейтингу</h2>
+      <table class="tbl" id="leaderTable">
+        <thead><tr><th>#</th><th>Игрок</th><th>ELO</th><th>Побед</th><th>Партий</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ИГРАТЬ -->
+  <section class="page" id="page-play">
+    <h1>♟ Играть</h1>
+    <div class="banner info">Игра против компьютера (бот). Реальные партии с игроками добавим на следующем этапе.</div>
+    <div class="card">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:280px">
+          <div class="board" id="board"></div>
+        </div>
+        <div style="flex:1;min-width:240px">
+          <div id="gameStatus">Ход белых</div>
+          <p class="muted">Твой рейтинг: <b id="playElo">—</b></p>
+          <button class="btn accent" id="newGameBtn">🎮 Новая партия</button>
+          <button class="btn" id="undoBtn">↩ Отменить ход</button>
+          <button class="btn" id="resignBtn">🏳 Сдаться</button>
+          <h3 style="margin-top:16px">История ходов</h3>
+          <div id="moveList" style="font-size:14px;max-height:200px;overflow-y:auto"></div>
+          <h3 style="margin-top:16px">Результат последних партий</h3>
+          <table class="tbl" id="gamesTable">
+            <thead><tr><th>Дата</th><th>Результат</th><th>ELO</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ЗАДАЧИ -->
+  <section class="page" id="page-puzzles">
+    <h1>🧩 Задачи</h1>
+    <div class="card">
+      <div class="board" id="puzzleBoard"></div>
+      <div id="puzzleStatus">Реши задачу: найди лучший ход за белых</div>
+      <p class="muted">Решено задач: <b id="puzzlesSolved">0</b></p>
+      <button class="btn accent" id="nextPuzzleBtn">🎯 Следующая задача</button>
+      <button class="btn" id="hintBtn">💡 Подсказка</button>
+    </div>
+  </section>
+
+  <!-- ТУРНИРЫ -->
+  <section class="page" id="page-tournaments">
+    <h1>🏆 Турниры</h1>
+    <div class="tabs">
+      <button class="tab active" data-ttab="open">Скоро</button>
+      <button class="tab" data-ttab="live">Идут</button>
+      <button class="tab" data-ttab="done">Завершены</button>
+    </div>
+    <div id="tournamentsList"></div>
+    <div class="card" id="tournCreateCard" style="display:none">
+      <h3>Создать турнир (админ)</h3>
+      <input id="tournName" placeholder="Название турнира">
+      <select id="tournStatus"><option value="open">Скоро</option><option value="live">Идёт</option></select>
+      <button class="btn accent" id="tournCreateBtn">Создать</button>
+    </div>
+  </section>
+
+  <!-- КЛУБЫ -->
+  <section class="page" id="page-clubs">
+    <h1>🛡️ Клубы</h1>
+    <div id="clubsList"></div>
+    <div class="card" id="clubCreateCard" style="display:none">
+      <h3>Создать клуб (админ)</h3>
+      <input id="clubName" placeholder="Название клуба">
+      <input id="clubDesc" placeholder="Описание">
+      <button class="btn accent" id="clubCreateBtn">Создать</button>
+    </div>
+  </section>
+
+  <!-- БЛОГ -->
+  <section class="page" id="page-blog">
+    <h1>📰 Блог</h1>
+    <div class="tabs">
+      <button class="tab active" data-btab="new">Новые</button>
+      <button class="tab" data-btab="top">Популярное</button>
+    </div>
+    <div id="blogList"></div>
+    <div class="card" id="blogCreateCard" style="display:none">
+      <h3>Написать пост (админ)</h3>
+      <input id="postTitle" placeholder="Заголовок">
+      <textarea id="postBody" placeholder="Текст поста"></textarea>
+      <button class="btn accent" id="postCreateBtn">Опубликовать</button>
+    </div>
+  </section>
+
+  <!-- АНАЛИЗ -->
+  <section class="page" id="page-analysis">
+    <h1>🔍 Анализ</h1>
+    <div class="card">
+      <p class="muted">Введи позицию в формате FEN и делай ходы. Проверка легальности — по правилам шахмат.</p>
+      <input id="fenInput" value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1">
+      <button class="btn accent" id="loadFenBtn">Загрузить позицию</button>
+      <div class="board" id="analysisBoard"></div>
+      <div id="analysisStatus">Ход белых</div>
+    </div>
+  </section>
+
+  <!-- ПРОФИЛЬ -->
+  <section class="page" id="page-profile">
+    <h1>👤 Мой профиль</h1>
+    <div class="card" id="profileCard"></div>
+    <div class="card">
+      <h3>🚫 Пожаловаться на игрока</h3>
+      <input id="repNick" placeholder="Ник нарушителя">
+      <select id="repReason">
+        <option>Оскорбления в чате</option>
+        <option>Читерство / использование движка</option>
+        <option>Спам</option>
+        <option>Другое</option>
+      </select>
+      <textarea id="repComment" placeholder="Комментарий"></textarea>
+      <button class="btn danger" id="repBtn">Отправить жалобу</button>
+      <div class="error" id="repError"></div>
+    </div>
+  </section>
+
+  <!-- МОДЕРАЦИЯ -->
+  <section class="page" id="page-mod">
+    <h1>🛡️ Панель модератора</h1>
+    <div class="card">
+      <h3>Жалобы</h3>
+      <div id="reportsList"></div>
+    </div>
+    <div class="card">
+      <h3>Игроки</h3>
+      <table class="tbl" id="usersTable">
+        <thead><tr><th>Ник</th><th>ELO</th><th>Роль</th><th>Статус</th><th>Действие</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Модалки входа/регистрации -->
+<div class="modal hidden" id="loginModal">
+  <div class="modal-box">
+    <h2>Вход</h2>
+    <input id="loginEmail" placeholder="Email">
+    <input id="loginPass" type="password" placeholder="Пароль">
+    <div class="error" id="loginError"></div>
+    <button class="btn accent" id="loginBtn">Войти</button>
+    <button class="btn link" id="loginClose">Закрыть</button>
+  </div>
+</div>
+<div class="modal hidden" id="registerModal">
+  <div class="modal-box">
+    <h2>Регистрация</h2>
+    <input id="regNick" placeholder="Ник">
+    <input id="regEmail" placeholder="Email">
+    <input id="regPass" type="password" placeholder="Пароль (мин. 6 символов)">
+    <div class="error" id="regError"></div>
+    <button class="btn accent" id="registerBtn">Создать аккаунт</button>
+    <button class="btn link" id="regClose">Закрыть</button>
+  </div>
+</div>
+
+<footer class="footer">ChessZone · сделано с любовью к шахматам · бесплатно и без рекламы</footer>
+
+<script>
+/* ============================================================
+   ChessZone — ядро сайта
+   Роутер, аккаунты, рейтинги Эло, игра с ботом, задачи,
+   турниры, клубы, блог, жалобы, модерация.
+   Хранение: localStorage. База (Supabase) подключим далее.
+   ============================================================ */
+'use strict';
+
+/* ---------- Утилиты ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const nowIso = () => new Date().toISOString();
+const fmtDate = iso => new Date(iso).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+const hashPass = str => {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return 'h' + h.toString(16);
+};
+
+/* ---------- Хранилище ---------- */
+const Store = {
+  get(k, f){ try { const r = localStorage.getItem('cz_'+k); return r === null ? f : JSON.parse(r); } catch(e){ return f; } },
+  set(k, v){ localStorage.setItem('cz_'+k, JSON.stringify(v)); }
+};
+
+const FOUNDED = '2026-12-03T22:00:00+03:00';
+
+const defaultStats = () => ({
+  foundedDate: FOUNDED,
+  gamesPlayed: 0, tasksSolved: 0, tournamentsCount: 0,
+  clubsCount: 0, blogPostsCount: 0, reportsTotal: 0
+});
+
+let stats       = Store.get('stats', null) || defaultStats();
+let users       = Store.get('users', []);      // {id,nick,email,pass,elo,wins,games,isBanned,role,regDate}
+let session     = Store.get('session', null);
+let reports     = Store.get('reports', []);    // {id,from,nick,reason,comment,date,status}
+let games       = Store.get('games', []);      // {id,userId,result,eloAfter,date}
+let tournaments = Store.get('tournaments', []);
+let clubs       = Store.get('clubs', []);
+let posts       = Store.get('posts', []);
+let puzzleSolvedIds = Store.get('puzzleSolvedIds', []);
+
+const saveAll = () => {
+  Store.set('stats', stats); Store.set('users', users);
+  Store.set('session', session); Store.set('reports', reports);
+  Store.set('games', games); Store.set('tournaments', tournaments);
+  Store.set('clubs', clubs); Store.set('posts', posts);
+  Store.set('puzzleSolvedIds', puzzleSolvedIds);
+};
+
+const currentUser = () => users.find(u => u.id === session) || null;
+const isAdmin = () => { const u = currentUser(); return !!u && u.role === 'admin'; };
+
+/* ---------- Рейтинги Эло ---------- */
+const expectedScore = (a, b) => 1 / (1 + Math.pow(10, (b - a) / 400));
+const updateElo = (elo, oppElo, won) => Math.round(elo + 32 * ((won ? 1 : 0) - expectedScore(elo, oppElo)));
+
+/* ---------- Роутер ---------- */
+const ROUTES = ['home','play','puzzles','tournaments','clubs','blog','analysis','profile','mod'];
+
+function route(){
+  const hash = location.hash.replace('#/','') || 'home';
+  const page = ROUTES.includes(hash) ? hash : 'home';
+  if ((page === 'profile' || page === 'mod') && !currentUser()){ location.hash = '#/'; return; }
+
+  $$('.page').forEach(p => p.classList.remove('active'));
+  $('#page-' + page).classList.add('active');
+  $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+  $('#modLink').style.display = isAdmin() ? '' : 'none';
+  window.scrollTo(0,0);
+
+  if (page === 'home') renderHome();
+  if (page === 'play'){ renderPlayInfo(); renderGamesTable(); }
+  if (page === 'puzzles') renderPuzzle();
+  if (page === 'tournaments') renderTournaments();
+  if (page === 'clubs') renderClubs();
+  if (page === 'blog') renderBlog();
+  if (page === 'analysis') renderBoard('analysisBoard', analysisGame, '#analysisStatus');
+  if (page === 'profile') renderProfile();
+  if (page === 'mod') renderMod();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- Шапка ---------- */
+function renderTopbar(){
+  const box = $('#topbarRight');
+  const u = currentUser();
+  if (u){
+    box.innerHTML = '<a href="#/profile" class="btn link">' + esc(u.nick) + ' (' + u.elo + ')</a>' +
+      '<button class="btn" id="logoutBtn">Выйти</button>';
+    $('#logoutBtn').onclick = logout;
+  } else {
+    box.innerHTML = '<button class="btn" id="openLogin">Вход</button>' +
+      '<button class="btn accent" id="openRegister">Регистрация</button>';
+    $('#openLogin').onclick = () => $('#loginModal').classList.remove('hidden');
+    $('#openRegister').onclick = () => $('#registerModal').classList.remove('hidden');
+  }
+}
+
+/* ---------- Аккаунты ---------- */
+function register(nick, email, pass){
+  nick = (nick||'').trim(); email = (email||'').trim().toLowerCase();
+  if (!nick || nick.length < 2) return 'Ник должен быть не короче 2 символов';
+  if (!/^\S+@\S+\.\S+$/.test(email)) return 'Некорректный email';
+  if ((pass||'').length < 6) return 'Пароль — минимум 6 символов';
+  if (users.some(u => u.nick.toLowerCase() === nick.toLowerCase())) return 'Такой ник уже занят';
+  if (users.some(u => u.email === email)) return 'Такой email уже зарегистрирован';
+  const user = {
+    id: uid(), nick, email, pass: hashPass(pass),
+    elo: 1200, wins: 0, games: 0, isBanned: false,
+    role: users.length === 0 ? 'admin' : 'player',
+    regDate: nowIso()
+  };
+  users.push(user); session = user.id; saveAll();
+  return null;
+}
+
+function login(email, pass){
+  email = (email||'').trim().toLowerCase();
+  const u = users.find(x => x.email === email);
+  if (!u || u.pass !== hashPass(pass||'')) return 'Неверный email или пароль';
+  if (u.isBanned) return 'Ваш аккаунт заблокирован. Обратитесь к администрации.';
+  session = u.id; saveAll();
+  return null;
+}
+
+function logout(){ session = null; saveAll(); location.hash = '#/'; route(); }
+
+/* ---------- Главная ---------- */
+function renderStats(){
+  const items = [
+    ['Игроков', users.length],
+    ['Партий', stats.gamesPlayed],
+    ['Задач решено', stats.tasksSolved],
+    ['Турниров', stats.tournamentsCount],
+    ['Клубов', stats.clubsCount],
+    ['Постов в блоге', stats.blogPostsCount],
+    ['Жалоб обработано', stats.reportsTotal]
+  ];
+  $('#statsGrid').innerHTML = items.map(([l,v]) =>
+    '<div class="stat-box"><span class="stat-num">' + v + '</span><span class="stat-label">' + l + '</span></div>'
+  ).join('');
+}
+
+function tickAge(){
+  const diff = Math.max(0, Date.now() - new Date(FOUNDED).getTime());
+  $('#ageDays').textContent = Math.floor(diff / 86400000);
+  $('#ageHours').textContent = String(Math.floor((diff % 86400000) / 3600000)).padStart(2,'0');
+  $('#ageMinutes').textContent = String(Math.floor((diff % 3600000) / 60000)).padStart(2,'0');
+  $('#ageSeconds').textContent = String(Math.floor((diff % 60000) / 1000)).padStart(2,'0');
+}
+setInterval(tickAge, 1000);
+
+function renderLeaderboard(){
+  const sorted = [...users].sort((a,b) => b.elo - a.elo).slice(0,10);
+  $('#leaderTable tbody').innerHTML = sorted.map((u,i) =>
+    '<tr><td>' + (i+1) + '</td><td>' + esc(u.nick) + (u.isBanned ? ' <span class="banner ban" style="display:inline;padding:1px 8px">бан</span>' : '') + '</td>' +
+    '<td>' + u.elo + '</td><td>' + u.wins + '</td><td>' + u.games + '</td></tr>'
+  ).join('') || '<tr><td colspan="5" class="muted">Пока нет игроков</td></tr>';
+}
+
+const renderHome = () => { renderStats(); renderLeaderboard(); };
+
+/* ---------- Доска (общая отрисовка) ---------- */
+const PIECE = { w: {k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b: {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
+const FILES = ['a','b','c','d','e','f','g','h'];
+
+function renderBoard(container, game, statusSel, selected, moves){
+  const boardEl = $('#' + container);
+  if (!boardEl || !game) return;
+  const squares = boardEl.querySelectorAll('.sq');
+  if (squares.length === 0){
+    for (let row = 7; row >= 0; row--){
+      for (let col = 0; col < 8; col++){
+        const sq = document.createElement('div');
+        sq.className = 'sq ' + ((row + col) % 2 === 0 ? 'light' : 'dark');
+        sq.dataset.square = FILES[col] + (row + 1);
+        boardEl.appendChild(sq);
+      }
+    }
+  }
+  const legalTargets = moves ? moves.map(m => m.to) : [];
+  boardEl.querySelectorAll('.sq').forEach(sqEl => {
+    const name = sqEl.dataset.square;
+    sqEl.classList.remove('sel','last','check');
+    sqEl.innerHTML = '';
+    const piece = game.get(name);
+    if (piece) sqEl.textContent = PIECE[piece.color][piece.type];
+    else sqEl.textContent = '';
+    if (selected === name) sqEl.classList.add('sel');
+    if (legalTargets.includes(name)){
+      const dot = document.createElement('div');
+      dot.className = 'dot';
+      sqEl.appendChild(dot);
+    }
+    const king = game.in_check() && piece && piece.type === 'k' &&
+      piece.color === game.turn();
+    if (king) sqEl.classList.add('check');
+  });
+  if (statusSel && $('#' + statusSel)){
+    let txt = game.turn() === 'w' ? 'Ход белых' : 'Ход чёрных';
+    if (game.in_checkmate()) txt = 'Мат! ' + (game.turn() === 'w' ? 'Победили чёрные' : 'Победили белые');
+    else if (game.in_stalemate()) txt = 'Пат — ничья';
+    else if (game.in_draw()) txt = 'Ничья';
+    else if (game.in_check()) txt += ' — шах!';
+    $('#' + statusSel).textContent = txt;
+  }
+}
+
+/* ---------- Игра с ботом ---------- */
+let game = new Chess();
+let selected = null;
+let myColor = 'w';
+
+function botMove(){
+  const moves = game.moves();
+  if (moves.length === 0) return;
+  // простой бот: предпочитает взятия и шахи, иначе случайный ход
+  let best = moves[Math.floor(Math.random() * moves.length)];
+  let bestScore = -1;
+  for (const m of moves){
+    let score = 0;
+    if (m.includes('x')) score += 2;
+    if (m.includes('+')) score += 1;
+    if (m.includes('#')) score += 10;
+    if (score > bestScore){ bestScore = score; best = m; }
+  }
+  game.move(best);
+}
+
+function renderPlayInfo(){
+  const u = currentUser();
+  $('#playElo').textContent = u ? u.elo : 'войдите, чтобы играть';
+}
+
+function renderMoveList(){
+  const hist = game.history();
+  let html = '';
+  for (let i = 0; i < hist.length; i += 2){
+    html += (Math.floor(i/2)+1) + '. ' + hist[i] + (hist[i+1] ? ' ' + hist[i+1] : '') + '<br>';
+  }
+  $('#moveList').innerHTML = html || '<span class="muted">Партия не начата</span>';
+}
+
+function onPlayBoardClick(square){
+  if (game.game_over()) return;
+  if (game.turn() !== myColor) return;
+  const piece = game.get(square);
+  if (selected && selected !== square){
+    const move = game.move({ from: selected, to: square, promotion: 'q' });
+    selected = null;
+    if (move){
+      renderBoard('board', game, 'gameStatus');
+      renderMoveList();
+      if (!game.game_over()){
+        setTimeout(() => {
+          botMove();
+          renderBoard('board', game, 'gameStatus');
+          renderMoveList();
+          if (game.game_over()) finishGame();
+        }, 400);
+      } else finishGame();
+      return;
+    }
+  }
+  if (piece && piece.color === myColor) selected = square;
+  renderBoard('board', game, 'gameStatus', selected, game.moves({square: selected}));
+}
+
+function finishGame(){
+  const u = currentUser();
+  if (!u) return;
+  const gameOver = game.game_over();
+  let result;
+  if (game.in_checkmate()){
+    const winnerIsMe = game.turn() !== myColor;
+    result = winnerIsMe ? 'Победа' : 'Поражение';
+  } else if (game.in_stalemate() || game.in_draw()) result = 'Ничья';
+  else return;
+
+  const oppElo = 1200;
+  const won = result === 'Победа';
+  u.elo = updateElo(u.elo, oppElo, won);
+  u.games++;
+  if (won) u.wins++;
+  stats.gamesPlayed++;
+  games.unshift({ id: uid(), userId: u.id, result, eloAfter: u.elo, date: nowIso() });
+  saveAll();
+  renderTopbar(); renderPlayInfo(); renderGamesTable(); renderHome();
+}
+
+function renderGamesTable(){
+  const u = currentUser();
+  const tbody = $('#gamesTable tbody');
+  if (!u){ tbody.innerHTML = '<tr><td colspan="3" class="muted">Войдите, чтобы видеть свои партии</td></tr>'; return; }
+  const mine = games.filter(g => g.userId === u.id).slice(0,10);
+  tbody.innerHTML = mine.map(g =>
+    '<tr><td>' + fmtDate(g.date) + '</td><td>' + g.result + '</td><td>' + g.eloAfter + '</td></tr>'
+  ).join('') || '<tr><td colspan="3" class="muted">Партий пока нет</td></tr>';
+}
+
+$('#newGameBtn').onclick = () => {
+  if (!currentUser()){ $('#loginModal').classList.remove('hidden'); return; }
+  game = new Chess();
+  selected = null;
+  renderBoard('board', game, 'gameStatus');
+  renderMoveList();
+};
+$('#undoBtn').onclick = () => { game.undo(); game.undo(); renderBoard('board', game, 'gameStatus'); renderMoveList(); };
+$('#resignBtn').onclick = () => {
+  if (!currentUser()) return;
+  game.game_over; // смена цвета для проигрыша — упрощённо считаем сдачу поражением
+  const u = currentUser();
+  const oppElo = 1200;
+  u.elo = updateElo(u.elo, oppElo, false);
+  u.games++;
+  stats.gamesPlayed++;
+  games.unshift({ id: uid(), userId: u.id, result: 'Поражение (сдача)', eloAfter: u.elo, date: nowIso() });
+  saveAll();
+  renderTopbar(); renderPlayInfo(); renderGamesTable();
+};
+
+/* ---------- Задачи ---------- */
+const PUZZLES = [
+  { fen: '6k1/5ppp/8/8/8/8/8/4K2R w K - 0 1', moves: ['h1h8'], desc: 'Мат в 1 ход: ладья' },
+  { fen: 'k7/8/1K6/8/8/8/8/6Q1 w - - 0 1', moves: ['g1g7'], desc: 'Мат в 1 ход: ферзь' },
+  { fen: '7k/8/5N1K/8/8/8/8/8 w - - 0 1', moves: ['f6g8'], desc: 'Мат в 1 ход: конь' },
+  { fen: '6k1/6pp/8/8/8/8/8/2B3K1 w - - 0 1', moves: ['c1h6'], desc: 'Мат в 1 ход: слон' }
+];
+let puzzleIdx = 0;
+let puzzleGame = null;
+let puzzleSelected = null;
+
+function renderPuzzle(){
+  const pz = PUZZLES[puzzleIdx % PUZZLES.length];
+  puzzleGame = new Chess(pz.fen);
+  puzzleSelected = null;
+  $('#puzzleStatus').textContent = 'Реши задачу: ' + pz.desc;
+  renderBoard('puzzleBoard', puzzleGame, null);
+  $('#puzzlesSolved').textContent = puzzleSolvedIds.length;
+}
+
+function onPuzzleBoardClick(square){
+  const pz = PUZZLES[puzzleIdx % PUZZLES.length];
+  if (!puzzleGame) return;
+  if (puzzleSelected && puzzleSelected !== square){
+    const attempt = puzzleSelected + square;
+    const legal = puzzleGame.moves({ verbose: true }).some(m => m.from === puzzleSelected && m.to === square);
+    if (legal){
+      const found = pz.moves.some(mv => mv === puzzleSelected + square);
+      if (found){
+        puzzleGame.move({ from: puzzleSelected, to: square, promotion: 'q' });
+        $('#puzzleStatus').innerHTML = '<span style="color:var(--ok)">✓ Верно! Задача решена.</span>';
+        if (!puzzleSolvedIds.includes(pz.fen)) puzzleSolvedIds.push(pz.fen);
+        stats.tasksSolved++;
+        saveAll();
+        renderBoard('puzzleBoard', puzzleGame, null);
+        $('#puzzlesSolved').textContent = puzzleSolvedIds.length;
+        puzzleSelected = null;
+        return;
+      } else {
+        $('#puzzleStatus').innerHTML = '<span style="color:var(--danger)">✗ Это не лучший ход. Попробуй ещё!</span>';
+        puzzleSelected = null;
+        renderBoard('puzzleBoard', puzzleGame, null);
+        return;
+      }
+    }
+    puzzleSelected = null;
+  }
+  const piece = puzzleGame.get(square);
+  if (piece && piece.color === puzzleGame.turn()) puzzleSelected = square;
+  renderBoard('puzzleBoard', puzzleGame, null, puzzleSelected, puzzleGame.moves({ square: puzzleSelected }));
+}
+
+$('#nextPuzzleBtn').onclick = () => { puzzleIdx++; renderPuzzle(); };
+$('#hintBtn').onclick = () => {
+  const pz = PUZZLES[puzzleIdx % PUZZLES.length];
+  $('#puzzleStatus').textContent = 'Подсказка: ход начинается с клетки ' + pz.moves[0].slice(0,2);
+};
+
+/* ---------- Анализ ---------- */
+let analysisGame = new Chess();
+$('#loadFenBtn').onclick = () => {
+  const fen = $('#fenInput').value.trim();
+  const g = new Chess();
+  if (g.load(fen)){
+    analysisGame = g;
+    renderBoard('analysisBoard', analysisGame, '#analysisStatus');
+  } else {
+    $('#analysisStatus').textContent = 'Некорректный FEN';
+  }
+};
+
+/* ---------- Турниры ---------- */
+function renderTournaments(){
+  $('#tournCreateCard').style.display = isAdmin() ? 'block' : 'none';
+  const names = { open: 'Скоро', live: 'Идут', done: 'Завершены' };
+  let html = '';
+  for (const key of ['open','live','done']){
+    const list = tournaments.filter(t => t.status === key);
+    html += '<h3>' + names[key] + '</h3>';
+    html += list.map(t => '<div class="card"><h3>' + esc(t.name) + '</h3><div class="muted">Создан ' + fmtDate(t.date) + '</div></div>').join('') ||
+      '<p class="muted">Пусто.</p>';
+  }
+  $('#tournamentsList').innerHTML = html;
+}
+$('#tournCreateBtn').onclick = () => {
+  const name = $('#tournName').value.trim();
+  if (!name) return;
+  tournaments.push({ id: uid(), name, status: $('#tournStatus').value, date: nowIso() });
+  stats.tournamentsCount++;
+  saveAll(); renderTournaments(); renderHome();
+};
+$$('[data-ttab]').forEach(btn => btn.onclick = () => {
+  $$('[data-ttab]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+});
+
+/* ---------- Клубы ---------- */
+function renderClubs(){
+  $('#clubCreateCard').style.display = isAdmin() ? 'block' : 'none';
+  $('#clubsList').innerHTML = clubs.map(c =>
+    '<div class="card"><h3>🛡️ ' + esc(c.name) + '</h3><p>' + esc(c.desc) + '</p><div class="muted">Основан ' + fmtDate(c.date) + '</div></div>'
+  ).join('') || '<p class="muted">Клубов пока нет. Первый может создать админ!</p>';
+}
+$('#clubCreateBtn').onclick = () => {
+  const name = $('#clubName').value.trim();
+  if (!name) return;
+  clubs.push({ id: uid(), name, desc: $('#clubDesc').value.trim() || 'Без описания', date: nowIso() });
+  stats.clubsCount++;
+  saveAll(); renderClubs(); renderHome();
+};
+
+/* ---------- Блог ---------- */
+function renderBlog(){
+  $('#blogCreateCard').style.display = isAdmin() ? 'block' : 'none';
+  const list = [...posts].sort((a,b) => b.date.localeCompare(a.date));
+  $('#blogList').innerHTML = list.map(p =>
+    '<div class="card"><h3>' + esc(p.title) + '</h3><p>' + esc(p.body) + '</p>' +
+    '<div class="muted">' + esc(p.author) + ' · ' + fmtDate(p.date) + ' · 👍 ' + p.likes + '</div>' +
+    '<button class="btn" data-like="' + p.id + '">👍 Нравится</button></div>'
+  ).join('') || '<p class="muted">Статей пока нет.</p>';
+  $$('[data-like]').forEach(btn => btn.onclick = () => {
+    const p = posts.find(x => x.id === btn.dataset.like);
+    if (p){ p.likes++; saveAll(); renderBlog(); }
+  });
+}
+$('#postCreateBtn').onclick = () => {
+  const title = $('#postTitle').value.trim();
+  const body = $('#postBody').value.trim();
+  if (!title || !body) return;
+  posts.push({ id: uid(), title, body, author: currentUser().nick, likes: 0, date: nowIso() });
+  stats.blogPostsCount++;
+  saveAll(); renderBlog(); renderHome();
+};
+
+/* ---------- Профиль ---------- */
+function renderProfile(){
+  const u = currentUser();
+  if (!u) return;
+  $('#profileCard').innerHTML =
+    '<h3>' + esc(u.nick) + '</h3>' +
+    '<p>Рейтинг: <b>' + u.elo + '</b> · Побед: <b>' + u.wins + '</b> · Партий: <b>' + u.games + '</b></p>' +
+    '<p class="muted">Роль: ' + (u.role === 'admin' ? 'администратор 👑' : 'игрок') + ' · Зарегистрирован: ' + fmtDate(u.regDate) + '</p>';
+}
+
+/* ---------- Жалобы и модерация ---------- */
+$('#repBtn').onclick = () => {
+  const u = currentUser();
+  const nick = $('#repNick').value.trim();
+  const comment = $('#repComment').value.trim();
+  if (!nick){ $('#repError').textContent = 'Укажите ник нарушителя'; return; }
+  reports.push({ id: uid(), from: u.nick, nick, reason: $('#repReason').value, comment, date: nowIso(), status: 'pending' });
+  stats.reportsTotal++;
+  $('#repNick').value = ''; $('#repComment').value = '';
+  $('#repError').textContent = '';
+  $('#repError').innerHTML = '<span style="color:var(--ok)">Жалоба отправлена модераторам</span>';
+  saveAll();
+};
+
+function renderMod(){
+  const list = [...reports].sort((a,b) => b.date.localeCompare(a.date));
+  $('#reportsList').innerHTML = list.map(r =>
+    '<div class="card"><b>' + esc(r.nick) + '</b> — ' + esc(r.reason) +
+    (r.comment ? ' — «' + esc(r.comment) + '»' : '') +
+    '<div class="muted">от ' + esc(r.from) + ' · ' + fmtDate(r.date) + ' · статус: ' +
+    (r.status === 'banned' ? 'забанен' : 'в обработке') + '</div>' +
+    (r.status === 'pending'
+      ? '<button class="btn danger" data-ban="' + r.id + '">🚫 Забанить</button> '
+      : '') +
+    '</div>'
+  ).join('') || '<p class="muted">Жалоб пока нет</p>';
+
+  const tbody = $('#usersTable tbody');
+  tbody.innerHTML = users.map(u =>
+    '<tr><td>' + esc(u.nick) + '</td><td>' + u.elo + '</td><td>' +
+    (u.role === 'admin' ? 'админ' : 'игрок') + '</td><td>' +
+    (u.isBanned ? '<span class="banner ban" style="display:inline;padding:1px 8px">бан</span>' : 'активен') + '</td><td>' +
+    (u.role === 'admin' ? '' :
+      u.isBanned
+        ? '<button class="btn" data-unban="' + u.id + '">Разбанить</button>'
+        : '<button class="btn danger" data-userban="' + u.id + '">Забанить</button>')
+    + '</td></tr>'
+  ).join('');
+
+  $$('[data-ban]').forEach(btn => btn.onclick = () => {
+    const r = reports.find(x => x.id === btn.dataset.ban);
+    if (r){
+      r.status = 'banned';
+      const target = users.find(x => x.nick.toLowerCase() === r.nick.toLowerCase());
+      if (target && target.role !== 'admin') target.isBanned = true;
+      saveAll(); renderMod();
+    }
+  });
+  $$('[data-userban]').forEach(btn => btn.onclick = () => {
+    const u = users.find(x => x.id === btn.dataset.userban);
+    if (u){ u.isBanned = true; saveAll(); renderMod(); }
+  });
+  $$('[data-unban]').forEach(btn => btn.onclick = () => {
+    const u = users.find(x => x.id === btn.dataset.unban);
+    if (u){ u.isBanned = false; saveAll(); renderMod(); }
+  });
+}
+
+/* ---------- Клик по доскам ---------- */
+$('#board').addEventListener('click', e => {
+  const sq = e.target.closest('.sq');
+  if (sq) onPlayBoardClick(sq.dataset.square);
+});
+$('#puzzleBoard').addEventListener('click', e => {
+  const sq = e.target.closest('.sq');
+  if (sq) onPuzzleBoardClick(sq.dataset.square);
+});
+$('#analysisBoard').addEventListener('click', e => {
+  const sq = e.target.closest('.sq');
+  if (!sq) return;
+  const name = sq.dataset.square;
+  if (analysisSelected && analysisSelected !== name){
+    const mv = analysisGame.move({ from: analysisSelected, to: name, promotion: 'q' });
+    analysisSelected = null;
+    if (mv){ renderBoard('analysisBoard', analysisGame, '#analysisStatus'); return; }
+  }
+  const piece = analysisGame.get(name);
+  if (piece && piece.color === analysisGame.turn()){
+    analysisSelected = name;
+    renderBoard('analysisBoard', analysisGame, '#analysisStatus', analysisSelected, analysisGame.moves({ square: name }));
+  } else {
+    renderBoard('analysisBoard', analysisGame, '#analysisStatus');
+  }
+});
+let analysisSelected = null;
+
+/* ---------- Формы входа/регистрации ---------- */
+$('#registerBtn').onclick = () => {
+  const err = register($('#regNick').value, $('#regEmail').value, $('#regPass').value);
+  if (err){ $('#regError').textContent = err; return; }
+  $('#registerModal').classList.add('hidden');
+  $('#regError').textContent = '';
+  renderTopbar(); route(); renderHome();
+};
+$('#loginBtn').onclick = () => {
+  const err = login($('#loginEmail').value, $('#loginPass').value);
+  if (err){ $('#loginError').textContent = err; return; }
+  $('#loginModal').classList.add('hidden');
+  $('#loginError').textContent = '';
+  renderTopbar(); route(); renderHome();
+};
+$('#loginClose').onclick = () => $('#loginModal').classList.add('hidden');
+$('#regClose').onclick = () => $('#registerModal').classList.add('hidden');
+
+/* ---------- Старт ---------- */
+renderTopbar();
+tickAge();
+route();
+renderBoard('board', game, 'gameStatus');
+renderMoveList();
+</script>
+</body>
+</html>
